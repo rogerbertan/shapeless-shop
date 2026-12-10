@@ -1,0 +1,129 @@
+package dev.rogerbertan.shapeless_shop.product.service
+
+import dev.rogerbertan.shapeless_shop.product.domain.Attr
+import dev.rogerbertan.shapeless_shop.product.domain.Product
+import dev.rogerbertan.shapeless_shop.product.exception.InvalidProductException
+import dev.rogerbertan.shapeless_shop.product.repository.ProductRepository
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+class ProductServiceTest {
+
+    private lateinit var repository: ProductRepository
+    private lateinit var service: ProductService
+    private val saved = slot<Product>()
+
+    @BeforeEach
+    fun setUp() {
+        repository = mockk()
+        every { repository.save(capture(saved)) } answers { saved.captured.copy(id = "generated-id") }
+        service = ProductService(repository)
+    }
+
+    @Test
+    fun `should save product and return it with the generated id`() {
+        // Arrange
+        val product = Product(
+            type = "celular",
+            name = "Celular X",
+            attrs = listOf(Attr(name = "memória", value = 128, unit = "GB")),
+        )
+
+        // Act
+        val result = service.create(product)
+
+        // Assert
+        assertEquals("generated-id", result.id)
+        assertEquals("celular", saved.captured.type)
+        assertEquals("Celular X", saved.captured.name)
+        assertEquals(listOf(Attr(name = "memória", value = 128, unit = "GB")), saved.captured.attrs)
+        verify(exactly = 1) { repository.save(any()) }
+    }
+
+    @Test
+    fun `should normalize every attribute value before saving`() {
+        // Arrange
+        val product = Product(
+            type = "livro",
+            name = "Livro",
+            attrs = listOf(Attr(name = "ano", value = 2020L), Attr(name = "edição", value = "007")),
+        )
+
+        // Act
+        service.create(product)
+
+        // Assert
+        val values = saved.captured.attrs.map { it.value }
+        assertEquals(listOf<Any>(2020, "007"), values)
+        assertEquals(listOf(Int::class, String::class), values.map { it::class })
+    }
+
+    @Test
+    fun `should accept an empty attribute list`() {
+        // Arrange
+        val product = Product(type = "livro", name = "Livro sem atributos", attrs = emptyList())
+
+        // Act
+        service.create(product)
+
+        // Assert
+        assertEquals(emptyList(), saved.captured.attrs)
+    }
+
+    @Test
+    fun `should reject attributes with the same name ignoring case and save nothing`() {
+        // Arrange
+        val product = Product(
+            type = "camiseta",
+            name = "Camiseta",
+            attrs = listOf(Attr(name = "cor", value = "azul"), Attr(name = "Cor", value = "preto")),
+        )
+
+        // Act
+        val result = runCatching { service.create(product) }
+
+        // Assert
+        assertIs<InvalidProductException>(result.exceptionOrNull())
+        verify(exactly = 0) { repository.save(any()) }
+    }
+
+    @Test
+    fun `should reject attributes with exactly the same name and save nothing`() {
+        // Arrange
+        val product = Product(
+            type = "camiseta",
+            name = "Camiseta",
+            attrs = listOf(Attr(name = "cor", value = "azul"), Attr(name = "cor", value = "preto")),
+        )
+
+        // Act
+        val result = runCatching { service.create(product) }
+
+        // Assert
+        assertIs<InvalidProductException>(result.exceptionOrNull())
+        verify(exactly = 0) { repository.save(any()) }
+    }
+
+    @Test
+    fun `should reject product with an invalid attribute value and save nothing`() {
+        // Arrange
+        val product = Product(
+            type = "celular",
+            name = "Celular",
+            attrs = listOf(Attr(name = "cor", value = "preto"), Attr(name = "tela", value = 6.1)),
+        )
+
+        // Act
+        val result = runCatching { service.create(product) }
+
+        // Assert
+        assertIs<InvalidProductException>(result.exceptionOrNull())
+        verify(exactly = 0) { repository.save(any()) }
+    }
+}
