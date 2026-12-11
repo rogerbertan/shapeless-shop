@@ -2,6 +2,7 @@ package dev.rogerbertan.shapeless_shop.product.seed
 
 import dev.rogerbertan.shapeless_shop.product.domain.Attr
 import dev.rogerbertan.shapeless_shop.product.domain.Product
+import dev.rogerbertan.shapeless_shop.product.domain.Variant
 import dev.rogerbertan.shapeless_shop.product.repository.ProductRepository
 import dev.rogerbertan.shapeless_shop.product.service.ProductService
 import org.springframework.boot.ApplicationArguments
@@ -35,9 +36,19 @@ class ProductSeeder(
             type = "camiseta",
             name = "Camiseta Básica",
             attrs = listOf(
-                Attr(name = "tamanho", value = "M"),
-                Attr(name = "cor", value = "azul"),
                 Attr(name = "material", value = "algodão"),
+            ),
+            variants = listOf(
+                Variant(
+                    sku = "CAM-AZ-M",
+                    attrs = listOf(Attr(name = "cor", value = "azul"), Attr(name = "tamanho", value = "M")),
+                    stock = 10,
+                ),
+                Variant(
+                    sku = "CAM-PT-G",
+                    attrs = listOf(Attr(name = "cor", value = "preto"), Attr(name = "tamanho", value = "G")),
+                    stock = 5,
+                ),
             ),
         ),
         Product(
