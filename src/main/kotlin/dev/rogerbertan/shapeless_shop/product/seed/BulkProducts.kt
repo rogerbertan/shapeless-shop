@@ -9,6 +9,7 @@ object BulkProducts {
     private val colors = listOf("preto", "branco", "azul", "prata", "verde")
     private val sizes = listOf("P", "M", "G", "GG")
     private val languages = listOf("português", "inglês", "espanhol")
+    private val storages = listOf(64, 128, 256, 512, 1024)
 
     fun generate(count: Int): List<Product> {
         val random = Random(SEED)
@@ -41,7 +42,7 @@ object BulkProducts {
         name = "$label $n",
         attrs = listOf(
             Attr(name = "ram", value = random.nextInt(1, 65), unit = "GB"),
-            Attr(name = "armazenamento", value = 64 shl random.nextInt(0, 5), unit = "GB"),
+            Attr(name = "armazenamento", value = storages.random(random), unit = "GB"),
             Attr(name = "cor", value = colors.random(random)),
         ),
     )
