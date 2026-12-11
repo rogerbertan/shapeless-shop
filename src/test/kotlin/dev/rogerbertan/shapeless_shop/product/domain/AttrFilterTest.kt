@@ -1,6 +1,6 @@
 package dev.rogerbertan.shapeless_shop.product.domain
 
-import dev.rogerbertan.shapeless_shop.product.exception.InvalidProductException
+import dev.rogerbertan.shapeless_shop.product.exception.InvalidSearchException
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
@@ -27,7 +27,7 @@ class AttrFilterTest {
         val result = runCatching { AttrFilter.of("ram", op, 8) }
 
         // Assert
-        assertIs<InvalidProductException>(result.exceptionOrNull())
+        assertIs<InvalidSearchException>(result.exceptionOrNull())
     }
 
     @ParameterizedTest(name = "\"{0}\"")
@@ -37,7 +37,7 @@ class AttrFilterTest {
         val result = runCatching { AttrFilter.of(attr, "gte", 8) }
 
         // Assert
-        assertIs<InvalidProductException>(result.exceptionOrNull())
+        assertIs<InvalidSearchException>(result.exceptionOrNull())
     }
 
     companion object {
