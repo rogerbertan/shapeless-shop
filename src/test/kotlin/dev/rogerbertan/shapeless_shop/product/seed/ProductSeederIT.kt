@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.data.mongodb.core.MongoTemplate
 import org.springframework.test.context.ActiveProfiles
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @Import(TestcontainersConfiguration::class)
 @SpringBootTest
@@ -59,6 +60,17 @@ class ProductSeederIT {
 
         // Assert
         assertEquals(listOf("caneca"), storedTypes())
+    }
+
+    @Test
+    fun `should seed the t-shirt with at least two variants`() {
+        // Act
+        runSeeder()
+
+        // Assert
+        val tshirt = mongoTemplate.findAll(Document::class.java, COLLECTION).single { it.getString("type") == "camiseta" }
+        val variants = tshirt.getList("variants", Document::class.java).orEmpty()
+        assertTrue(variants.size >= 2, "expected at least two variants but got ${variants.size}")
     }
 
     private fun runSeeder() = seeder.run(DefaultApplicationArguments())
