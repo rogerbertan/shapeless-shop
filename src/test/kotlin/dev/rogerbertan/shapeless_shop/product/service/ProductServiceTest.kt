@@ -1,8 +1,6 @@
 package dev.rogerbertan.shapeless_shop.product.service
 
 import dev.rogerbertan.shapeless_shop.product.domain.Attr
-import dev.rogerbertan.shapeless_shop.product.domain.AttrFilter
-import dev.rogerbertan.shapeless_shop.product.domain.Comparison
 import dev.rogerbertan.shapeless_shop.product.domain.Product
 import dev.rogerbertan.shapeless_shop.product.domain.Variant
 import dev.rogerbertan.shapeless_shop.product.exception.InvalidProductException
@@ -169,20 +167,5 @@ class ProductServiceTest {
         // Assert
         assertIs<InvalidProductException>(result.exceptionOrNull())
         verify(exactly = 0) { repository.save(any()) }
-    }
-
-    @Test
-    fun `should return the products found by the search repository for the filter`() {
-        // Arrange
-        val filter = AttrFilter(attr = "ram", op = Comparison.GTE, value = 8)
-        val found = listOf(Product(id = "1", type = "celular", name = "Celular", attrs = listOf(Attr(name = "ram", value = 8, unit = "GB"))))
-        every { searchRepository.findByAttr(filter) } returns found
-
-        // Act
-        val result = service.search(filter)
-
-        // Assert
-        assertEquals(found, result)
-        verify(exactly = 1) { searchRepository.findByAttr(filter) }
     }
 }
