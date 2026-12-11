@@ -52,5 +52,10 @@ class ProductIndexesIT {
         fun attrIndexes(mongoTemplate: MongoTemplate): List<Document> =
             mongoTemplate.getCollection(COLLECTION).listIndexes().toList()
                 .filter { it.get("key", Document::class.java).keys.toList() == listOf("attrs.name", "attrs.value") }
+                .filter { it.getString("name") == "attrs_name_value" }
+                .filter {
+                    val collation = it.get("collation", Document::class.java)
+                    collation?.getString("locale") == "pt" && collation.getInteger("strength") == 2
+                }
     }
 }
