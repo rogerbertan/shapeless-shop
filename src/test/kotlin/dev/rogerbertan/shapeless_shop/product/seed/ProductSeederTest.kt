@@ -3,18 +3,21 @@ package dev.rogerbertan.shapeless_shop.product.seed
 import dev.rogerbertan.shapeless_shop.product.domain.Product
 import dev.rogerbertan.shapeless_shop.product.repository.ProductRepository
 import dev.rogerbertan.shapeless_shop.product.service.ProductService
+import io.mockk.confirmVerified
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.boot.DefaultApplicationArguments
+import org.springframework.data.mongodb.core.MongoTemplate
 import kotlin.test.assertEquals
 
 class ProductSeederTest {
 
     private lateinit var repository: ProductRepository
     private lateinit var service: ProductService
+    private lateinit var mongoTemplate: MongoTemplate
     private lateinit var seeder: ProductSeeder
     private val created = mutableListOf<Product>()
 
@@ -23,7 +26,8 @@ class ProductSeederTest {
         repository = mockk()
         service = mockk()
         every { service.create(capture(created)) } answers { firstArg() }
-        seeder = ProductSeeder(service, repository)
+        mongoTemplate = mockk(relaxed = true)
+        seeder = ProductSeeder(service, repository, mongoTemplate)
     }
 
     @Test
@@ -49,5 +53,6 @@ class ProductSeederTest {
 
         // Assert
         verify(exactly = 0) { service.create(any()) }
+        confirmVerified(mongoTemplate)
     }
 }
