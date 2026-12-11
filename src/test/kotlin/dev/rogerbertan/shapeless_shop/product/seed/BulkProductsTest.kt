@@ -55,7 +55,7 @@ class BulkProductsTest {
     }
 
     @Test
-    fun `should store every numeric value as Int`() {
+    fun `should only use Int or String attribute values`() {
         // Act
         val values = BulkProducts.generate(COUNT).flatMap { product -> product.attrs.map { it.value } }
 
