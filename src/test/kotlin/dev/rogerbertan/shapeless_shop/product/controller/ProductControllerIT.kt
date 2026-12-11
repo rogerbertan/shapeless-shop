@@ -9,6 +9,8 @@ import io.restassured.module.kotlin.extensions.Then
 import io.restassured.module.kotlin.extensions.When
 import io.restassured.response.Response
 import org.bson.Document
+import org.hamcrest.Matchers.contains
+import org.hamcrest.Matchers.empty
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.notNullValue
 import org.junit.jupiter.api.BeforeEach
@@ -129,6 +131,53 @@ class ProductControllerIT {
         assertFalse(storedAttrs().single().containsKey("unit"))
     }
 
+    @Test
+    fun `should respond 201 with the variants as they were saved`() {
+        // Arrange
+        val body = """
+            {
+              "type": "camiseta",
+              "name": "Camiseta Básica",
+              "attrs": [{ "name": "material", "value": "algodão" }],
+              "variants": [
+                { "sku": "CAM-AZ-M", "attrs": [{ "name": "cor", "value": "azul" }], "stock": 10 },
+                { "sku": "CAM-PT-G", "attrs": [{ "name": "peso", "value": 180, "unit": "g" }], "stock": 0 }
+              ]
+            }
+        """.trimIndent()
+
+        // Act
+        val response = post(body)
+
+        // Assert
+        response Then {
+            statusCode(201)
+            body("variants.sku", contains("CAM-AZ-M", "CAM-PT-G"))
+            body("variants[0].attrs[0].value", equalTo("azul"))
+            body("variants.stock", contains(10, 0))
+        }
+        val variants = storedVariants()
+        assertEquals(listOf("CAM-AZ-M", "CAM-PT-G"), variants.map { it.getString("sku") })
+        assertEquals(listOf<Any>(10, 0), variants.map { it["stock"] })
+        assertIs<Int>(variants[1].getList("attrs", Document::class.java).single()["value"])
+    }
+
+    @Test
+    fun `should store an empty variant list when variants are not provided`() {
+        // Arrange
+        val body = """{ "type": "livro", "name": "Livro", "attrs": [] }"""
+
+        // Act
+        val response = post(body)
+
+        // Assert
+        response Then {
+            statusCode(201)
+            body("variants", empty<Any>())
+        }
+        assertEquals(emptyList<Any>(), storedProducts().single()["variants"])
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidBodies")
     fun `should respond 400 and save nothing when the request is invalid`(case: String, body: String) {
@@ -152,6 +201,8 @@ class ProductControllerIT {
 
     private fun storedAttrs(): List<Document> = storedProducts().single().getList("attrs", Document::class.java)
 
+    private fun storedVariants(): List<Document> = storedProducts().single().getList("variants", Document::class.java)
+
     companion object {
         private const val COLLECTION = "products"
 
@@ -173,6 +224,16 @@ class ProductControllerIT {
             Arguments.of("integer below Int32", """{ "type": "celular", "name": "Celular", "attrs": [{ "name": "x", "value": -2147483649 }] }"""),
             Arguments.of("duplicate names with different case", """{ "type": "camiseta", "name": "Camiseta", "attrs": [{ "name": "cor", "value": "azul" }, { "name": "Cor", "value": "preto" }] }"""),
             Arguments.of("exactly duplicate names", """{ "type": "camiseta", "name": "Camiseta", "attrs": [{ "name": "cor", "value": "azul" }, { "name": "cor", "value": "preto" }] }"""),
+            Arguments.of("variant without sku", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "stock": 1 }] }"""),
+            Arguments.of("variant with blank sku", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": " ", "stock": 1 }] }"""),
+            Arguments.of("duplicate sku", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": 1 }, { "sku": "CAM-1", "stock": 2 }] }"""),
+            Arguments.of("variant without stock", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1" }] }"""),
+            Arguments.of("variant with null stock", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": null }] }"""),
+            Arguments.of("variant with negative stock", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": -1 }] }"""),
+            Arguments.of("variant with decimal stock", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": 1.5 }] }"""),
+            Arguments.of("variant attributes with the same name ignoring case", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": 1, "attrs": [{ "name": "cor", "value": "azul" }, { "name": "Cor", "value": "preto" }] }] }"""),
+            Arguments.of("variant attribute repeating a product attribute name", """{ "type": "camiseta", "name": "Camiseta", "attrs": [{ "name": "cor", "value": "azul" }], "variants": [{ "sku": "CAM-1", "stock": 1, "attrs": [{ "name": "Cor", "value": "preto" }] }] }"""),
+            Arguments.of("variant attribute with unsupported value", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": 1, "attrs": [{ "name": "estampa", "value": true }] }] }"""),
         )
     }
 }
