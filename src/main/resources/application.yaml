@@ -1,3 +1,6 @@
 spring:
   application:
     name: shapeless-shop
+  jackson:
+    deserialization:
+      accept-float-as-int: false

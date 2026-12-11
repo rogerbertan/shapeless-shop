@@ -10,4 +10,5 @@ data class Product(
     val type: String,
     val name: String,
     val attrs: List<Attr>,
+    val variants: List<Variant> = emptyList(),
 )
