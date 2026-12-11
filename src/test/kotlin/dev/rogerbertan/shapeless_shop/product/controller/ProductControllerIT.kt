@@ -1,6 +1,9 @@
 package dev.rogerbertan.shapeless_shop.product.controller
 
 import dev.rogerbertan.shapeless_shop.TestcontainersConfiguration
+import dev.rogerbertan.shapeless_shop.product.domain.Attr
+import dev.rogerbertan.shapeless_shop.product.domain.Product
+import dev.rogerbertan.shapeless_shop.product.domain.Variant
 import io.restassured.RestAssured
 import io.restassured.http.ContentType
 import io.restassured.module.kotlin.extensions.Extract
@@ -10,9 +13,11 @@ import io.restassured.module.kotlin.extensions.When
 import io.restassured.response.Response
 import org.bson.Document
 import org.hamcrest.Matchers.contains
+import org.hamcrest.Matchers.containsInAnyOrder
 import org.hamcrest.Matchers.empty
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasKey
+import org.hamcrest.Matchers.hasSize
 import org.hamcrest.Matchers.not
 import org.hamcrest.Matchers.notNullValue
 import org.junit.jupiter.api.BeforeEach
@@ -198,6 +203,126 @@ class ProductControllerIT {
         assertEquals(0, mongoTemplate.getCollection(COLLECTION).countDocuments())
     }
 
+    @Test
+    fun `should respond 200 with only the products whose attribute matches the filter`() {
+        // Arrange
+        insert(product("RAM 4", Attr(name = "ram", value = 4, unit = "GB")))
+        insert(product("RAM 8", Attr(name = "ram", value = 8, unit = "GB")))
+        insert(product("RAM 16", Attr(name = "ram", value = 16, unit = "GB")))
+        insert(product("Livro", Attr(name = "páginas", value = 320)))
+
+        // Act
+        val response = search(mapOf("attr" to "ram", "op" to "gte", "value" to "8"))
+
+        // Assert
+        response Then {
+            statusCode(200)
+            body("name", containsInAnyOrder("RAM 8", "RAM 16"))
+        }
+    }
+
+    @Test
+    fun `should respond with the products in the same format as the create endpoint`() {
+        // Arrange
+        insert(
+            Product(
+                type = "notebook",
+                name = "Notebook",
+                attrs = listOf(Attr(name = "ram", value = 16, unit = "GB"), Attr(name = "cor", value = "prata")),
+                variants = listOf(Variant(sku = "NB-1", attrs = listOf(Attr(name = "teclado", value = "ABNT2")), stock = 3)),
+            ),
+        )
+
+        // Act
+        val response = search(mapOf("attr" to "ram", "op" to "eq", "value" to "16"))
+
+        // Assert
+        response Then {
+            statusCode(200)
+            body("[0].id", notNullValue())
+            body("[0].type", equalTo("notebook"))
+            body("[0].name", equalTo("Notebook"))
+            body("[0].attrs[0].name", equalTo("ram"))
+            body("[0].attrs[0].value", equalTo(16))
+            body("[0].attrs[0].unit", equalTo("GB"))
+            body("[0].attrs[1]", not(hasKey("unit")))
+            body("[0].variants[0].sku", equalTo("NB-1"))
+            body("[0].variants[0].stock", equalTo(3))
+        }
+    }
+
+    @Test
+    fun `should respond 200 with an empty list when no product matches`() {
+        // Arrange
+        insert(product("RAM 4", Attr(name = "ram", value = 4, unit = "GB")))
+
+        // Act
+        val response = search(mapOf("attr" to "ram", "op" to "gte", "value" to "8"))
+
+        // Assert
+        response Then {
+            statusCode(200)
+            body("", empty<Any>())
+        }
+    }
+
+    @Test
+    fun `should respond with every matching product without pagination`() {
+        // Arrange
+        mongoTemplate.insertAll((1..150).map { product("Celular $it", Attr(name = "ram", value = 8, unit = "GB")) })
+
+        // Act
+        val response = search(mapOf("attr" to "ram", "op" to "gte", "value" to "8"))
+
+        // Assert
+        response Then {
+            statusCode(200)
+            body("", hasSize<Any>(150))
+        }
+    }
+
+    @Test
+    fun `should match the attribute name ignoring case through the endpoint`() {
+        // Arrange
+        insert(product("Notebook", Attr(name = "RAM", value = 16, unit = "GB")))
+
+        // Act
+        val response = search(mapOf("attr" to "ram", "op" to "gte", "value" to "8"))
+
+        // Assert
+        response Then {
+            statusCode(200)
+            body("name", contains("Notebook"))
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidSearches")
+    fun `should respond 400 as problem detail when the search is invalid`(case: String, params: Map<String, String>) {
+        // Act
+        val response = search(params)
+
+        // Assert
+        response Then {
+            statusCode(400)
+            contentType("application/problem+json")
+            body("status", equalTo(400))
+        }
+    }
+
+    private fun product(name: String, vararg attrs: Attr) = Product(type = "eletrônico", name = name, attrs = attrs.toList())
+
+    private fun insert(product: Product) {
+        mongoTemplate.insert(product)
+    }
+
+    private fun search(params: Map<String, String>): Response =
+        Given {
+            queryParams(params)
+        } When {
+            get("/api/v1/products")
+        }
+
     private fun post(body: String): Response =
         Given {
             contentType(ContentType.JSON)
@@ -214,6 +339,20 @@ class ProductControllerIT {
 
     companion object {
         private const val COLLECTION = "products"
+
+        @JvmStatic
+        fun invalidSearches(): List<Arguments> = listOf(
+            Arguments.of("missing attr", mapOf("op" to "gte", "value" to "8")),
+            Arguments.of("missing op", mapOf("attr" to "ram", "value" to "8")),
+            Arguments.of("missing value", mapOf("attr" to "ram", "op" to "gte")),
+            Arguments.of("empty attr", mapOf("attr" to "", "op" to "gte", "value" to "8")),
+            Arguments.of("blank attr", mapOf("attr" to "   ", "op" to "gte", "value" to "8")),
+            Arguments.of("unknown op", mapOf("attr" to "ram", "op" to "foo", "value" to "8")),
+            Arguments.of("text value", mapOf("attr" to "ram", "op" to "gte", "value" to "oito")),
+            Arguments.of("decimal value", mapOf("attr" to "ram", "op" to "gte", "value" to "8.5")),
+            Arguments.of("value above Int32", mapOf("attr" to "ram", "op" to "gte", "value" to "3000000000")),
+            Arguments.of("value below Int32", mapOf("attr" to "ram", "op" to "gte", "value" to "-2147483649")),
+        )
 
         @JvmStatic
         fun invalidBodies(): List<Arguments> = listOf(
