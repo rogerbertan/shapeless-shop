@@ -12,6 +12,8 @@ import org.bson.Document
 import org.hamcrest.Matchers.contains
 import org.hamcrest.Matchers.empty
 import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.hasKey
+import org.hamcrest.Matchers.not
 import org.hamcrest.Matchers.notNullValue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -119,7 +121,7 @@ class ProductControllerIT {
     }
 
     @Test
-    fun `should not write the unit field when it is not provided`() {
+    fun `should leave the unit field out of the stored document and the response when it is not provided`() {
         // Arrange
         val body = """{ "type": "camiseta", "name": "Camiseta", "attrs": [{ "name": "cor", "value": "azul" }] }"""
 
@@ -127,7 +129,10 @@ class ProductControllerIT {
         val response = post(body)
 
         // Assert
-        response Then { statusCode(201) }
+        response Then {
+            statusCode(201)
+            body("attrs[0]", not(hasKey("unit")))
+        }
         assertFalse(storedAttrs().single().containsKey("unit"))
     }
 
@@ -180,12 +185,16 @@ class ProductControllerIT {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidBodies")
-    fun `should respond 400 and save nothing when the request is invalid`(case: String, body: String) {
+    fun `should respond 400 as problem detail and save nothing when the request is invalid`(case: String, body: String) {
         // Act
         val response = post(body)
 
         // Assert
-        response Then { statusCode(400) }
+        response Then {
+            statusCode(400)
+            contentType("application/problem+json")
+            body("status", equalTo(400))
+        }
         assertEquals(0, mongoTemplate.getCollection(COLLECTION).countDocuments())
     }
 

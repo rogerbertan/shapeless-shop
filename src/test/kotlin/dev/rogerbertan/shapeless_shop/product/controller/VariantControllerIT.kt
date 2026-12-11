@@ -123,7 +123,7 @@ class VariantControllerIT {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidVariantBodies")
-    fun `should respond 400 and keep the product unchanged when the variant is invalid`(case: String, body: String) {
+    fun `should respond 400 as problem detail and keep the product unchanged when the variant is invalid`(case: String, body: String) {
         // Arrange
         val productId = insertProduct(attrs = listOf(attr("material", "algodão")), variants = listOf(variant("CAM-1", 5)))
 
@@ -131,7 +131,10 @@ class VariantControllerIT {
         val response = postVariant(productId, body)
 
         // Assert
-        response Then { statusCode(400) }
+        response Then {
+            statusCode(400)
+            contentType("application/problem+json")
+        }
         assertEquals(listOf(variant("CAM-1", 5)), storedVariants(productId))
     }
 
@@ -251,7 +254,7 @@ class VariantControllerIT {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidStockBodies")
-    fun `should respond 400 and keep the stock when the quantity is invalid`(case: String, body: String) {
+    fun `should respond 400 as problem detail and keep the stock when the quantity is invalid`(case: String, body: String) {
         // Arrange
         val productId = insertProduct(variants = listOf(variant("CAM-1", 50)))
 
@@ -259,7 +262,10 @@ class VariantControllerIT {
         val response = patchStock(productId, "CAM-1", body)
 
         // Assert
-        response Then { statusCode(400) }
+        response Then {
+            statusCode(400)
+            contentType("application/problem+json")
+        }
         assertEquals(50, storedVariants(productId).single()["stock"])
     }
 
