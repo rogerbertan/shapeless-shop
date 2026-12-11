@@ -2,6 +2,7 @@ package dev.rogerbertan.shapeless_shop.product.service
 
 import dev.rogerbertan.shapeless_shop.product.domain.Attr
 import dev.rogerbertan.shapeless_shop.product.domain.Product
+import dev.rogerbertan.shapeless_shop.product.domain.Variant
 import dev.rogerbertan.shapeless_shop.product.exception.InvalidProductException
 import dev.rogerbertan.shapeless_shop.product.repository.ProductRepository
 import io.mockk.every
@@ -100,6 +101,44 @@ class ProductServiceTest {
             type = "camiseta",
             name = "Camiseta",
             attrs = listOf(Attr(name = "cor", value = "azul"), Attr(name = "cor", value = "preto")),
+        )
+
+        // Act
+        val result = runCatching { service.create(product) }
+
+        // Assert
+        assertIs<InvalidProductException>(result.exceptionOrNull())
+        verify(exactly = 0) { repository.save(any()) }
+    }
+
+    @Test
+    fun `should save the variants with normalized attribute values`() {
+        // Arrange
+        val product = Product(
+            type = "camiseta",
+            name = "Camiseta",
+            attrs = emptyList(),
+            variants = listOf(Variant(sku = "CAM-1", attrs = listOf(Attr(name = "peso", value = 180L, unit = "g")), stock = 2)),
+        )
+
+        // Act
+        service.create(product)
+
+        // Assert
+        assertEquals(
+            listOf(Variant(sku = "CAM-1", attrs = listOf(Attr(name = "peso", value = 180, unit = "g")), stock = 2)),
+            saved.captured.variants,
+        )
+    }
+
+    @Test
+    fun `should reject variants with the same sku and save nothing`() {
+        // Arrange
+        val product = Product(
+            type = "camiseta",
+            name = "Camiseta",
+            attrs = emptyList(),
+            variants = listOf(Variant(sku = "CAM-1", stock = 1), Variant(sku = "CAM-1", stock = 2)),
         )
 
         // Act

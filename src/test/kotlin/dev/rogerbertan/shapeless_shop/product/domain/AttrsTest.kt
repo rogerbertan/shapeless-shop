@@ -10,13 +10,13 @@ import java.math.BigInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
-class AttrValuesTest {
+class AttrsTest {
 
     @ParameterizedTest
     @ValueSource(ints = [0, 128, -5, Int.MAX_VALUE, Int.MIN_VALUE])
     fun `should keep integer inside Int32 range as Int`(raw: Int) {
         // Act
-        val result = AttrValues.normalize(raw)
+        val result = Attrs.normalizeValue(raw)
 
         // Assert
         assertEquals(raw, result)
@@ -26,7 +26,7 @@ class AttrValuesTest {
     @Test
     fun `should convert long inside Int32 range to Int`() {
         // Act
-        val result = AttrValues.normalize(4000L)
+        val result = Attrs.normalizeValue(4000L)
 
         // Assert
         assertEquals(4000, result)
@@ -37,7 +37,7 @@ class AttrValuesTest {
     @ValueSource(strings = ["128", "-5", "0", "99999999999", " 128", "007", "+5", "12abc", "preto", "", "1.5"])
     fun `should keep any text as text`(raw: String) {
         // Act
-        val result = AttrValues.normalize(raw)
+        val result = Attrs.normalizeValue(raw)
 
         // Assert
         assertEquals(raw, result)
@@ -48,7 +48,7 @@ class AttrValuesTest {
     @MethodSource("rejectedValues")
     fun `should reject value that is neither text nor integer inside Int32 range`(raw: Any) {
         // Act
-        val result = runCatching { AttrValues.normalize(raw) }
+        val result = runCatching { Attrs.normalizeValue(raw) }
 
         // Assert
         assertIs<InvalidProductException>(result.exceptionOrNull())
