@@ -1,6 +1,6 @@
 package dev.rogerbertan.shapeless_shop.product.domain
 
-import dev.rogerbertan.shapeless_shop.product.exception.InvalidProductException
+import dev.rogerbertan.shapeless_shop.product.exception.InvalidSearchException
 
 data class AttrFilter(
     val attr: String,
@@ -9,9 +9,9 @@ data class AttrFilter(
 ) {
     companion object {
         fun of(attr: String, op: String, value: Int): AttrFilter {
-            if (attr.isBlank()) throw InvalidProductException("attribute name must not be blank")
+            if (attr.isBlank()) throw InvalidSearchException("attribute name must not be blank")
             val comparison = Comparison.from(op)
-                ?: throw InvalidProductException("unknown comparison: $op (use eq, gt, gte, lt or lte)")
+                ?: throw InvalidSearchException("unknown comparison: $op (use eq, gt, gte, lt or lte)")
             return AttrFilter(attr = attr, op = comparison, value = value)
         }
     }

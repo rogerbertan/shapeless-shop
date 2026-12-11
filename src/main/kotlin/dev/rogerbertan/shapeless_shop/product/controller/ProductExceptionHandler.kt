@@ -3,6 +3,7 @@ package dev.rogerbertan.shapeless_shop.product.controller
 import dev.rogerbertan.shapeless_shop.product.exception.DuplicateSkuException
 import dev.rogerbertan.shapeless_shop.product.exception.InsufficientStockException
 import dev.rogerbertan.shapeless_shop.product.exception.InvalidProductException
+import dev.rogerbertan.shapeless_shop.product.exception.InvalidSearchException
 import dev.rogerbertan.shapeless_shop.product.exception.ProductNotFoundException
 import dev.rogerbertan.shapeless_shop.product.exception.VariantNotFoundException
 import org.springframework.http.HttpStatus
@@ -13,8 +14,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 @RestControllerAdvice
 class ProductExceptionHandler {
 
-    @ExceptionHandler(InvalidProductException::class)
-    fun handleInvalidProduct(e: InvalidProductException): ProblemDetail =
+    @ExceptionHandler(InvalidProductException::class, InvalidSearchException::class)
+    fun handleBadRequest(e: RuntimeException): ProblemDetail =
         ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.message)
 
     @ExceptionHandler(ProductNotFoundException::class, VariantNotFoundException::class)
