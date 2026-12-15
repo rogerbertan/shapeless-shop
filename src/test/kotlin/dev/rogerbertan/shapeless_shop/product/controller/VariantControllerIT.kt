@@ -1,6 +1,7 @@
 package dev.rogerbertan.shapeless_shop.product.controller
 
 import dev.rogerbertan.shapeless_shop.TestcontainersConfiguration
+import dev.rogerbertan.shapeless_shop.concurrently
 import io.restassured.RestAssured
 import io.restassured.http.ContentType
 import io.restassured.module.kotlin.extensions.Given
@@ -24,9 +25,6 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.annotation.Import
 import org.springframework.data.mongodb.core.MongoTemplate
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
@@ -144,7 +142,7 @@ class VariantControllerIT {
         val productId = insertProduct()
 
         // Act
-        val statuses = concurrently { postVariant(productId, """{ "sku": "CAM-1", "stock": 1 }""") }
+        val statuses = concurrently(CONCURRENT_REQUESTS) { postVariant(productId, """{ "sku": "CAM-1", "stock": 1 }""").statusCode }
 
         // Assert
         assertEquals(1, statuses.count { it == 201 })
@@ -276,7 +274,7 @@ class VariantControllerIT {
         val productId = insertProduct(variants = listOf(variant("CAM-1", initialStock)))
 
         // Act
-        val statuses = concurrently { patchStock(productId, "CAM-1", """{ "quantity": -1 }""") }
+        val statuses = concurrently(CONCURRENT_REQUESTS) { patchStock(productId, "CAM-1", """{ "quantity": -1 }""").statusCode }
 
         // Assert
         assertEquals(initialStock, statuses.count { it == 200 })
@@ -299,23 +297,6 @@ class VariantControllerIT {
         } When {
             patch("/api/v1/products/$productId/variants/$sku/stock")
         }
-
-    private fun concurrently(request: () -> Response): List<Int> {
-        val executor = Executors.newFixedThreadPool(CONCURRENT_REQUESTS)
-        val start = CountDownLatch(1)
-        try {
-            val futures = List(CONCURRENT_REQUESTS) {
-                executor.submit<Int> {
-                    start.await()
-                    request().statusCode
-                }
-            }
-            start.countDown()
-            return futures.map { it.get(30, TimeUnit.SECONDS) }
-        } finally {
-            executor.shutdownNow()
-        }
-    }
 
     private fun insertProduct(attrs: List<Document> = emptyList(), variants: List<Document>? = emptyList()): String {
         val id = ObjectId()
