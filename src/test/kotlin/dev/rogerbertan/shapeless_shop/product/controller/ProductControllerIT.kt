@@ -3,6 +3,7 @@ package dev.rogerbertan.shapeless_shop.product.controller
 import dev.rogerbertan.shapeless_shop.TestcontainersConfiguration
 import dev.rogerbertan.shapeless_shop.product.domain.Attr
 import dev.rogerbertan.shapeless_shop.product.domain.Product
+import dev.rogerbertan.shapeless_shop.product.domain.Rating
 import dev.rogerbertan.shapeless_shop.product.domain.Variant
 import io.restassured.RestAssured
 import io.restassured.http.ContentType
@@ -294,6 +295,68 @@ class ProductControllerIT {
             statusCode(200)
             body("name", contains("Notebook"))
         }
+    }
+
+    @Test
+    fun `should leave the rating out of the search response for a product without reviews`() {
+        // Arrange
+        insert(product("Celular", Attr(name = "ram", value = 8, unit = "GB")))
+
+        // Act
+        val response = search(mapOf("attr" to "ram", "op" to "gte", "value" to "8"))
+
+        // Assert
+        response Then {
+            statusCode(200)
+            body("[0]", not(hasKey("rating")))
+        }
+    }
+
+    @Test
+    fun `should respond with the rating average and count but not its sum`() {
+        // Arrange
+        insert(
+            Product(
+                type = "celular",
+                name = "Celular",
+                attrs = listOf(Attr(name = "ram", value = 8, unit = "GB")),
+                rating = Rating(avg = 4.3, count = 3, sum = 13),
+            ),
+        )
+
+        // Act
+        val response = search(mapOf("attr" to "ram", "op" to "gte", "value" to "8"))
+
+        // Assert
+        response Then {
+            statusCode(200)
+            body("[0].rating.avg", equalTo(4.3f))
+            body("[0].rating.count", equalTo(3))
+            body("[0].rating", not(hasKey("sum")))
+        }
+    }
+
+    @Test
+    fun `should ignore a rating sent when creating a product`() {
+        // Arrange
+        val body = """
+            {
+              "type": "celular",
+              "name": "Celular X",
+              "attrs": [{ "name": "ram", "value": 8, "unit": "GB" }],
+              "rating": { "avg": 5, "count": 100 }
+            }
+        """.trimIndent()
+
+        // Act
+        val response = post(body)
+
+        // Assert
+        response Then {
+            statusCode(201)
+            body("", not(hasKey("rating")))
+        }
+        assertFalse(storedProducts().single().containsKey("rating"))
     }
 
     @ParameterizedTest(name = "{0}")
