@@ -2,6 +2,7 @@ package dev.rogerbertan.shapeless_shop.product.controller
 
 import dev.rogerbertan.shapeless_shop.product.domain.Variant
 import dev.rogerbertan.shapeless_shop.product.dto.AdjustStockRequest
+import dev.rogerbertan.shapeless_shop.product.dto.UpdatePriceRequest
 import dev.rogerbertan.shapeless_shop.product.dto.VariantRequest
 import dev.rogerbertan.shapeless_shop.product.service.VariantService
 import jakarta.validation.Valid
@@ -29,4 +30,11 @@ class VariantController(private val service: VariantService) {
         @PathVariable sku: String,
         @Valid @RequestBody request: AdjustStockRequest,
     ): Variant = service.adjustStock(productId, sku, request.quantity)
+
+    @PatchMapping("/{sku}/price")
+    fun updatePrice(
+        @PathVariable productId: String,
+        @PathVariable sku: String,
+        @Valid @RequestBody request: UpdatePriceRequest,
+    ): Variant = service.updatePrice(productId, sku, request.price)
 }
