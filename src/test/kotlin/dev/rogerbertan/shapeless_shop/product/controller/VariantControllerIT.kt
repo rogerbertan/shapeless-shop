@@ -1,6 +1,7 @@
 package dev.rogerbertan.shapeless_shop.product.controller
 
 import dev.rogerbertan.shapeless_shop.TestcontainersConfiguration
+import dev.rogerbertan.shapeless_shop.bigDecimalJson
 import dev.rogerbertan.shapeless_shop.concurrently
 import io.restassured.RestAssured
 import io.restassured.http.ContentType
@@ -9,7 +10,9 @@ import io.restassured.module.kotlin.extensions.Then
 import io.restassured.module.kotlin.extensions.When
 import io.restassured.response.Response
 import org.bson.Document
+import org.bson.types.Decimal128
 import org.bson.types.ObjectId
+import org.hamcrest.Matchers.comparesEqualTo
 import org.hamcrest.Matchers.contains
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.equalTo
@@ -25,6 +28,7 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.annotation.Import
 import org.springframework.data.mongodb.core.MongoTemplate
+import java.math.BigDecimal
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
@@ -53,7 +57,7 @@ class VariantControllerIT {
             {
               "sku": "CAM-PT-G",
               "attrs": [{ "name": "cor", "value": "preto" }, { "name": "peso", "value": 180, "unit": "g" }],
-              "stock": 4
+              "stock": 4, "price": 49.90
             }
         """.trimIndent()
 
@@ -82,7 +86,7 @@ class VariantControllerIT {
         val productId = insertProduct(variants = null)
 
         // Act
-        val response = postVariant(productId, """{ "sku": "CAM-1", "stock": 1 }""")
+        val response = postVariant(productId, """{ "sku": "CAM-1", "stock": 1, "price": 49.90 }""")
 
         // Assert
         response Then { statusCode(201) }
@@ -97,7 +101,7 @@ class VariantControllerIT {
         val missingId = ObjectId().toHexString()
 
         // Act
-        val response = postVariant(missingId, """{ "sku": "CAM-1", "stock": 1 }""")
+        val response = postVariant(missingId, """{ "sku": "CAM-1", "stock": 1, "price": 49.90 }""")
 
         // Assert
         response Then {
@@ -112,7 +116,7 @@ class VariantControllerIT {
         val productId = insertProduct(variants = listOf(variant("CAM-1", 5)))
 
         // Act
-        val response = postVariant(productId, """{ "sku": "CAM-1", "stock": 9 }""")
+        val response = postVariant(productId, """{ "sku": "CAM-1", "stock": 9, "price": 49.90 }""")
 
         // Assert
         response Then { statusCode(409) }
@@ -142,7 +146,7 @@ class VariantControllerIT {
         val productId = insertProduct()
 
         // Act
-        val statuses = concurrently(CONCURRENT_REQUESTS) { postVariant(productId, """{ "sku": "CAM-1", "stock": 1 }""").statusCode }
+        val statuses = concurrently(CONCURRENT_REQUESTS) { postVariant(productId, """{ "sku": "CAM-1", "stock": 1, "price": 49.90 }""").statusCode }
 
         // Assert
         assertEquals(1, statuses.count { it == 201 })
@@ -282,8 +286,97 @@ class VariantControllerIT {
         assertEquals(0, storedVariants(productId).single()["stock"])
     }
 
+    @Test
+    fun `should respond 201 with the price and store it as decimal128 with exactly two decimals`() {
+        // Arrange
+        val productId = insertProduct()
+
+        // Act
+        val response = postVariant(productId, """{ "sku": "CAM-1", "stock": 1, "price": 49.9 }""")
+
+        // Assert
+        response Then {
+            statusCode(201)
+            body("price", comparesEqualTo(BigDecimal("49.90")))
+        }
+        assertEquals(Decimal128(BigDecimal("49.90")), storedVariants(productId).single()["price"])
+    }
+
+    @Test
+    fun `should respond 200 with the new price and change only the price`() {
+        // Arrange
+        val untouched = variant("CAM-AZ-M", 3, listOf(attr("cor", "azul")), price = "59.90")
+        val productId = insertProduct(variants = listOf(untouched, variant("CAM-PT-G", 10, listOf(attr("cor", "preto")))))
+
+        // Act
+        val response = patchPrice(productId, "CAM-PT-G", """{ "price": 39.90 }""")
+
+        // Assert
+        response Then {
+            statusCode(200)
+            body("sku", equalTo("CAM-PT-G"))
+            body("stock", equalTo(10))
+            body("price", comparesEqualTo(BigDecimal("39.90")))
+        }
+        assertEquals(
+            listOf(untouched, variant("CAM-PT-G", 10, listOf(attr("cor", "preto")), price = "39.90")),
+            storedVariants(productId),
+        )
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidPriceBodies")
+    fun `should respond 400 as problem detail and keep the price when the new price is invalid`(case: String, body: String) {
+        // Arrange
+        val productId = insertProduct(variants = listOf(variant("CAM-1", 5)))
+
+        // Act
+        val response = patchPrice(productId, "CAM-1", body)
+
+        // Assert
+        response Then {
+            statusCode(400)
+            contentType("application/problem+json")
+        }
+        assertEquals(listOf(variant("CAM-1", 5)), storedVariants(productId))
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource("missing product, true, CAM-1, product not found", "missing sku, false, CAM-X, variant not found")
+    fun `should respond 404 as problem detail when updating the price of a missing product or sku`(
+        case: String,
+        missingProduct: Boolean,
+        sku: String,
+        detail: String,
+    ) {
+        // Arrange
+        val existingId = insertProduct(variants = listOf(variant("CAM-1", 5)))
+        val productId = if (missingProduct) ObjectId().toHexString() else existingId
+
+        // Act
+        val response = patchPrice(productId, sku, """{ "price": 39.90 }""")
+
+        // Assert
+        response Then {
+            statusCode(404)
+            contentType("application/problem+json")
+            body("detail", containsString(detail))
+        }
+        assertEquals(listOf(variant("CAM-1", 5)), storedVariants(existingId))
+    }
+
+    private fun patchPrice(productId: String, sku: String, body: String): Response =
+        Given {
+            config(bigDecimalJson)
+            contentType(ContentType.JSON)
+            body(body)
+        } When {
+            patch("/api/v1/products/$productId/variants/$sku/price")
+        }
+
     private fun postVariant(productId: String, body: String): Response =
         Given {
+            config(bigDecimalJson)
             contentType(ContentType.JSON)
             body(body)
         } When {
@@ -292,6 +385,7 @@ class VariantControllerIT {
 
     private fun patchStock(productId: String, sku: String, body: String): Response =
         Given {
+            config(bigDecimalJson)
             contentType(ContentType.JSON)
             body(body)
         } When {
@@ -312,8 +406,8 @@ class VariantControllerIT {
     private fun storedVariants(productId: String): List<Document> =
         storedProduct(productId).getList("variants", Document::class.java)
 
-    private fun variant(sku: String, stock: Int, attrs: List<Document> = emptyList()) =
-        Document(mapOf("sku" to sku, "attrs" to attrs, "stock" to stock))
+    private fun variant(sku: String, stock: Int, attrs: List<Document> = emptyList(), price: String = "49.90") =
+        Document(mapOf("sku" to sku, "attrs" to attrs, "stock" to stock, "price" to Decimal128(BigDecimal(price))))
 
     private fun attr(name: String, value: Any) = Document(mapOf("name" to name, "value" to value))
 
@@ -323,14 +417,22 @@ class VariantControllerIT {
 
         @JvmStatic
         fun invalidVariantBodies(): List<Arguments> = listOf(
-            Arguments.of("missing sku", """{ "stock": 1 }"""),
-            Arguments.of("blank sku", """{ "sku": " ", "stock": 1 }"""),
-            Arguments.of("missing stock", """{ "sku": "CAM-2" }"""),
-            Arguments.of("negative stock", """{ "sku": "CAM-2", "stock": -1 }"""),
-            Arguments.of("decimal stock", """{ "sku": "CAM-2", "stock": 1.5 }"""),
-            Arguments.of("duplicate attribute names ignoring case", """{ "sku": "CAM-2", "stock": 1, "attrs": [{ "name": "cor", "value": "azul" }, { "name": "Cor", "value": "preto" }] }"""),
-            Arguments.of("attribute repeating a product attribute name", """{ "sku": "CAM-2", "stock": 1, "attrs": [{ "name": "Material", "value": "poliéster" }] }"""),
-            Arguments.of("unsupported attribute value", """{ "sku": "CAM-2", "stock": 1, "attrs": [{ "name": "estampa", "value": true }] }"""),
+            Arguments.of("missing sku", """{ "stock": 1, "price": 49.90 }"""),
+            Arguments.of("blank sku", """{ "sku": " ", "stock": 1, "price": 49.90 }"""),
+            Arguments.of("missing stock", """{ "sku": "CAM-2", "price": 49.90 }"""),
+            Arguments.of("negative stock", """{ "sku": "CAM-2", "stock": -1, "price": 49.90 }"""),
+            Arguments.of("decimal stock", """{ "sku": "CAM-2", "stock": 1.5, "price": 49.90 }"""),
+            Arguments.of("duplicate attribute names ignoring case", """{ "sku": "CAM-2", "stock": 1, "price": 49.90, "attrs": [{ "name": "cor", "value": "azul" }, { "name": "Cor", "value": "preto" }] }"""),
+            Arguments.of("attribute repeating a product attribute name", """{ "sku": "CAM-2", "stock": 1, "price": 49.90, "attrs": [{ "name": "Material", "value": "poliéster" }] }"""),
+            Arguments.of("unsupported attribute value", """{ "sku": "CAM-2", "stock": 1, "price": 49.90, "attrs": [{ "name": "estampa", "value": true }] }"""),
+            Arguments.of("missing price", """{ "sku": "CAM-2", "stock": 1 }"""),
+            Arguments.of("zero price", """{ "sku": "CAM-2", "stock": 1, "price": 0 }"""),
+        )
+
+        @JvmStatic
+        fun invalidPriceBodies(): List<Arguments> = listOf(
+            Arguments.of("missing price", """{}"""),
+            Arguments.of("price with three decimals", """{ "price": 10.999 }"""),
         )
 
         @JvmStatic

@@ -12,6 +12,7 @@ import io.mockk.slot
 import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.math.BigDecimal
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
@@ -121,7 +122,7 @@ class ProductServiceTest {
             type = "camiseta",
             name = "Camiseta",
             attrs = emptyList(),
-            variants = listOf(Variant(sku = "CAM-1", attrs = listOf(Attr(name = "peso", value = 180L, unit = "g")), stock = 2)),
+            variants = listOf(Variant(sku = "CAM-1", attrs = listOf(Attr(name = "peso", value = 180L, unit = "g")), stock = 2, price = BigDecimal("49.90"))),
         )
 
         // Act
@@ -129,7 +130,7 @@ class ProductServiceTest {
 
         // Assert
         assertEquals(
-            listOf(Variant(sku = "CAM-1", attrs = listOf(Attr(name = "peso", value = 180, unit = "g")), stock = 2)),
+            listOf(Variant(sku = "CAM-1", attrs = listOf(Attr(name = "peso", value = 180, unit = "g")), stock = 2, price = BigDecimal("49.90"))),
             saved.captured.variants,
         )
     }
@@ -141,7 +142,7 @@ class ProductServiceTest {
             type = "camiseta",
             name = "Camiseta",
             attrs = emptyList(),
-            variants = listOf(Variant(sku = "CAM-1", stock = 1), Variant(sku = "CAM-1", stock = 2)),
+            variants = listOf(Variant(sku = "CAM-1", stock = 1, price = BigDecimal("49.90")), Variant(sku = "CAM-1", stock = 2, price = BigDecimal("49.90"))),
         )
 
         // Act
