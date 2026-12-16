@@ -4,6 +4,10 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  data:
+    mongodb:
+      representation:
+        big-decimal: decimal128
   jackson:
     default-property-inclusion: non_null
     deserialization:

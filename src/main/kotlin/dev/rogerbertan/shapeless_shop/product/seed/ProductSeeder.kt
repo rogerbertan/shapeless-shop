@@ -9,6 +9,7 @@ import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
+import java.math.BigDecimal
 
 @Component
 @Profile("dev")
@@ -44,11 +45,13 @@ class ProductSeeder(
                     sku = "CAM-AZ-M",
                     attrs = listOf(Attr(name = "cor", value = "azul"), Attr(name = "tamanho", value = "M")),
                     stock = 10,
+                    price = BigDecimal("49.90"),
                 ),
                 Variant(
                     sku = "CAM-PT-G",
                     attrs = listOf(Attr(name = "cor", value = "preto"), Attr(name = "tamanho", value = "G")),
                     stock = 5,
+                    price = BigDecimal("54.90"),
                 ),
             ),
         ),
