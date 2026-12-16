@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.data.mongodb.core.MongoTemplate
+import java.math.BigDecimal
 import kotlin.test.assertEquals
 
 @Import(TestcontainersConfiguration::class)
@@ -105,7 +106,7 @@ class ProductSearchRepositoryIT {
                 type = "notebook",
                 name = "Notebook",
                 attrs = listOf(Attr(name = "cor", value = "prata")),
-                variants = listOf(Variant(sku = "NB-16", attrs = listOf(Attr(name = "ram", value = 16, unit = "GB")), stock = 1)),
+                variants = listOf(Variant(sku = "NB-16", attrs = listOf(Attr(name = "ram", value = 16, unit = "GB")), stock = 1, price = BigDecimal("49.90"))),
             ),
         )
 

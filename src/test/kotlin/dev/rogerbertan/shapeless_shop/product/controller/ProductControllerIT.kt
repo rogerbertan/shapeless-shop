@@ -1,6 +1,7 @@
 package dev.rogerbertan.shapeless_shop.product.controller
 
 import dev.rogerbertan.shapeless_shop.TestcontainersConfiguration
+import dev.rogerbertan.shapeless_shop.bigDecimalJson
 import dev.rogerbertan.shapeless_shop.product.domain.Attr
 import dev.rogerbertan.shapeless_shop.product.domain.Product
 import dev.rogerbertan.shapeless_shop.product.domain.Rating
@@ -13,6 +14,8 @@ import io.restassured.module.kotlin.extensions.Then
 import io.restassured.module.kotlin.extensions.When
 import io.restassured.response.Response
 import org.bson.Document
+import org.bson.types.Decimal128
+import org.hamcrest.Matchers.comparesEqualTo
 import org.hamcrest.Matchers.contains
 import org.hamcrest.Matchers.containsInAnyOrder
 import org.hamcrest.Matchers.empty
@@ -32,6 +35,7 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.annotation.Import
 import org.springframework.data.mongodb.core.MongoTemplate
+import java.math.BigDecimal
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -151,8 +155,8 @@ class ProductControllerIT {
               "name": "Camiseta Básica",
               "attrs": [{ "name": "material", "value": "algodão" }],
               "variants": [
-                { "sku": "CAM-AZ-M", "attrs": [{ "name": "cor", "value": "azul" }], "stock": 10 },
-                { "sku": "CAM-PT-G", "attrs": [{ "name": "peso", "value": 180, "unit": "g" }], "stock": 0 }
+                { "sku": "CAM-AZ-M", "attrs": [{ "name": "cor", "value": "azul" }], "stock": 10, "price": 49.90 },
+                { "sku": "CAM-PT-G", "attrs": [{ "name": "peso", "value": 180, "unit": "g" }], "stock": 0, "price": 120.50 }
               ]
             }
         """.trimIndent()
@@ -166,10 +170,13 @@ class ProductControllerIT {
             body("variants.sku", contains("CAM-AZ-M", "CAM-PT-G"))
             body("variants[0].attrs[0].value", equalTo("azul"))
             body("variants.stock", contains(10, 0))
+            body("variants[0].price", comparesEqualTo(BigDecimal("49.90")))
+            body("variants[1].price", comparesEqualTo(BigDecimal("120.50")))
         }
         val variants = storedVariants()
         assertEquals(listOf("CAM-AZ-M", "CAM-PT-G"), variants.map { it.getString("sku") })
         assertEquals(listOf<Any>(10, 0), variants.map { it["stock"] })
+        assertEquals(listOf<Any>(Decimal128(BigDecimal("49.90")), Decimal128(BigDecimal("120.50"))), variants.map { it["price"] })
         assertIs<Int>(variants[1].getList("attrs", Document::class.java).single()["value"])
     }
 
@@ -230,7 +237,7 @@ class ProductControllerIT {
                 type = "notebook",
                 name = "Notebook",
                 attrs = listOf(Attr(name = "ram", value = 16, unit = "GB"), Attr(name = "cor", value = "prata")),
-                variants = listOf(Variant(sku = "NB-1", attrs = listOf(Attr(name = "teclado", value = "ABNT2")), stock = 3)),
+                variants = listOf(Variant(sku = "NB-1", attrs = listOf(Attr(name = "teclado", value = "ABNT2")), stock = 3, price = BigDecimal("49.90"))),
             ),
         )
 
@@ -388,6 +395,7 @@ class ProductControllerIT {
 
     private fun post(body: String): Response =
         Given {
+            config(bigDecimalJson)
             contentType(ContentType.JSON)
             body(body)
         } When {
@@ -435,16 +443,17 @@ class ProductControllerIT {
             Arguments.of("integer below Int32", """{ "type": "celular", "name": "Celular", "attrs": [{ "name": "x", "value": -2147483649 }] }"""),
             Arguments.of("duplicate names with different case", """{ "type": "camiseta", "name": "Camiseta", "attrs": [{ "name": "cor", "value": "azul" }, { "name": "Cor", "value": "preto" }] }"""),
             Arguments.of("exactly duplicate names", """{ "type": "camiseta", "name": "Camiseta", "attrs": [{ "name": "cor", "value": "azul" }, { "name": "cor", "value": "preto" }] }"""),
-            Arguments.of("variant without sku", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "stock": 1 }] }"""),
-            Arguments.of("variant with blank sku", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": " ", "stock": 1 }] }"""),
-            Arguments.of("duplicate sku", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": 1 }, { "sku": "CAM-1", "stock": 2 }] }"""),
-            Arguments.of("variant without stock", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1" }] }"""),
-            Arguments.of("variant with null stock", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": null }] }"""),
-            Arguments.of("variant with negative stock", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": -1 }] }"""),
-            Arguments.of("variant with decimal stock", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": 1.5 }] }"""),
-            Arguments.of("variant attributes with the same name ignoring case", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": 1, "attrs": [{ "name": "cor", "value": "azul" }, { "name": "Cor", "value": "preto" }] }] }"""),
-            Arguments.of("variant attribute repeating a product attribute name", """{ "type": "camiseta", "name": "Camiseta", "attrs": [{ "name": "cor", "value": "azul" }], "variants": [{ "sku": "CAM-1", "stock": 1, "attrs": [{ "name": "Cor", "value": "preto" }] }] }"""),
-            Arguments.of("variant attribute with unsupported value", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": 1, "attrs": [{ "name": "estampa", "value": true }] }] }"""),
+            Arguments.of("variant without sku", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "stock": 1, "price": 49.90 }] }"""),
+            Arguments.of("variant with blank sku", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": " ", "stock": 1, "price": 49.90 }] }"""),
+            Arguments.of("duplicate sku", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": 1, "price": 49.90 }, { "sku": "CAM-1", "stock": 2, "price": 49.90 }] }"""),
+            Arguments.of("variant without stock", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "price": 49.90 }] }"""),
+            Arguments.of("variant with null stock", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": null, "price": 49.90 }] }"""),
+            Arguments.of("variant with negative stock", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": -1, "price": 49.90 }] }"""),
+            Arguments.of("second variant without price", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": 1, "price": 49.90 }, { "sku": "CAM-2", "stock": 1 }] }"""),
+            Arguments.of("variant with decimal stock", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": 1.5, "price": 49.90 }] }"""),
+            Arguments.of("variant attributes with the same name ignoring case", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": 1, "price": 49.90, "attrs": [{ "name": "cor", "value": "azul" }, { "name": "Cor", "value": "preto" }] }] }"""),
+            Arguments.of("variant attribute repeating a product attribute name", """{ "type": "camiseta", "name": "Camiseta", "attrs": [{ "name": "cor", "value": "azul" }], "variants": [{ "sku": "CAM-1", "stock": 1, "price": 49.90, "attrs": [{ "name": "Cor", "value": "preto" }] }] }"""),
+            Arguments.of("variant attribute with unsupported value", """{ "type": "camiseta", "name": "Camiseta", "variants": [{ "sku": "CAM-1", "stock": 1, "price": 49.90, "attrs": [{ "name": "estampa", "value": true }] }] }"""),
         )
     }
 }
