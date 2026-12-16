@@ -12,4 +12,6 @@ data class Product(
     val attrs: List<Attr>,
     val variants: List<Variant> = emptyList(),
     val rating: Rating? = null,
-)
+) {
+    fun variant(sku: String): Variant = variants.first { it.sku == sku }
+}
